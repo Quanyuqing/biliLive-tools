@@ -73,6 +73,14 @@ const router = createRouter({
           },
         },
         {
+          path: "/videoMergeManual",
+          name: "VideoMergeManual",
+          component: () => import("../pages/Tools/pages/VideoMergeManual.vue"),
+          meta: {
+            title: "视频合并（手动）",
+          },
+        },
+        {
           path: "/flvRepair",
           name: "FlvRepair",
           component: () => import("../pages/Tools/pages/FlvRepair.vue"),

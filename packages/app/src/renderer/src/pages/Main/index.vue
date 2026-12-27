@@ -56,6 +56,7 @@
               'DanmakuFactory',
               'Convert2Mp4',
               'VideoMerge',
+              'VideoMergeManual',
               'FlvRepair',
               'TimeBatchArchive',
               'DouyinGuard',

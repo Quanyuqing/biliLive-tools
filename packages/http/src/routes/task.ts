@@ -25,7 +25,18 @@ import {
   checkMergeVideos,
 } from "@biliLive-tools/shared/task/video.js";
 import { biliApi, validateBiliupConfig } from "@biliLive-tools/shared/task/bili.js";
-import { trashItem, parseSavePath, uuid, getTempPath } from "@biliLive-tools/shared/utils/index.js";
+import {
+  trashItem,
+  parseSavePath,
+  uuid,
+  getTempPath,
+  getUnusedFileName,
+} from "@biliLive-tools/shared/utils/index.js";
+import log from "@biliLive-tools/shared/utils/log.js";
+import {
+  scanVideoGroups,
+  buildOutputBase,
+} from "@biliLive-tools/shared/task/videoGroupScan.js";
 import {
   testVirtualRecordConfig,
   executeVirtualRecordConfig,
@@ -232,6 +243,94 @@ router.post("/checkMergeVideos", async (ctx) => {
   };
   const result = await checkMergeVideos(inputVideos);
   ctx.body = result;
+});
+
+/**
+ * 扫描目录并按「前缀」全量分组（同一前缀跨日期归为一组，组名取最早文件日期）
+ */
+router.post("/scanVideoGroups", async (ctx) => {
+  const { inputDir, recursive, excludeDirs } = ctx.request.body as {
+    inputDir: string;
+    recursive?: boolean;
+    excludeDirs?: string[];
+  };
+  if (!inputDir) {
+    ctx.status = 400;
+    ctx.body = "inputDir is required";
+    return;
+  }
+  const groups = await scanVideoGroups(inputDir, {
+    recursive,
+    excludeDirs,
+  });
+  ctx.body = { groups };
+});
+
+/**
+ * 分组批量合并：每个分组提交为一个合并任务（-c copy 无损，无重编码）
+ * - 多文件分组：concat 合并，输出 前缀_最早日期.ts，可选合并成功后移除源文件（进回收站）
+ * - 单文件分组：直接移动到输出目录并按合并名重命名（保留原扩展名）
+ * 一致性检查由前端在提交前调用 /task/checkMergeVideos 完成并提示，此处不阻断
+ */
+router.post("/mergeVideoGroups", async (ctx) => {
+  const { groups, outputDir, autoPrefix, removeOrigin } = ctx.request.body as {
+    groups: { name: string; files: string[] }[];
+    outputDir?: string;
+    autoPrefix?: string;
+    removeOrigin?: boolean;
+  };
+  if (!groups || !Array.isArray(groups) || groups.length === 0) {
+    ctx.status = 400;
+    ctx.body = "groups is required";
+    return;
+  }
+
+  const results: { name: string; taskId?: string; output?: string; error?: string }[] = [];
+  for (const group of groups) {
+    const { name, files } = group;
+    try {
+      if (!files || files.length === 0) {
+        throw new Error("分组内没有文件");
+      }
+      for (const file of files) {
+        if (!(await fs.pathExists(file))) {
+          throw new Error(`文件不存在: ${file}`);
+        }
+      }
+      const base = buildOutputBase(name, autoPrefix || "");
+
+      if (files.length === 1) {
+        // 单文件分组：移动到输出目录并重命名（保留原扩展名，不做转码）
+        const srcFile = files[0];
+        const ext = path.extname(srcFile) || ".ts";
+        const targetDir = outputDir || path.dirname(srcFile);
+        let output = path.join(targetDir, `${base}${ext}`);
+        output = await getUnusedFileName(output);
+        if (path.resolve(output) !== path.resolve(srcFile)) {
+          await fs.move(srcFile, output, { overwrite: false });
+          log.info("mergeVideoGroups, single file moved", srcFile, "->", output);
+        }
+        results.push({ name, output });
+        continue;
+      }
+
+      let output = path.join(outputDir || path.dirname(files[0]), `${base}.ts`);
+      output = await getUnusedFileName(output);
+
+      const task = await mergeVideos(files, {
+        output,
+        removeOrigin: removeOrigin ?? false,
+        saveOriginPath: false,
+        keepFirstVideoMeta: false,
+        name: `合并视频: ${base}`,
+      });
+      results.push({ name, taskId: task.taskId, output });
+    } catch (error) {
+      log.error("mergeVideoGroups, merge group error", name, error);
+      results.push({ name, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  ctx.body = { results };
 });
 
 /**

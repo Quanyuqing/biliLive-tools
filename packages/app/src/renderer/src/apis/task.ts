@@ -122,6 +122,60 @@ const checkMergeVideos = async (
   return res.data;
 };
 
+export interface VideoGroupFile {
+  /** 文件绝对路径 */
+  path: string;
+  /** 文件名（含扩展名） */
+  name: string;
+  /** 录制时间戳（毫秒），成品文件为 0 */
+  timestamp: number;
+}
+
+export interface VideoGroup {
+  /** 唯一标识：普通组按前缀，成品组按文件名主干 */
+  id: string;
+  /** 分组名，如 张三_2026年9月28日、张三_合并 */
+  name: string;
+  /** 净化后的输出文件名主干（剔除 emoji、非法字符），与合并输出一致 */
+  outputName: string;
+  /** 是否已合并成品 */
+  isFinished: boolean;
+  files: VideoGroupFile[];
+  count: number;
+  sizeBytes: number;
+}
+
+/**
+ * 扫描目录并按「前缀」全量分组
+ * 同一前缀跨日期归为一组，组名取组内最早文件的日期
+ */
+const scanVideoGroups = async (
+  inputDir: string,
+  options: { recursive?: boolean; excludeDirs?: string[] } = {},
+): Promise<{ groups: VideoGroup[] }> => {
+  const res = await request.post(`/task/scanVideoGroups`, {
+    inputDir,
+    ...options,
+  });
+  return res.data;
+};
+
+/**
+ * 分组批量合并，每个分组一个合并任务；单文件分组直接移动重命名
+ */
+const mergeVideoGroups = async (data: {
+  groups: { name: string; files: string[] }[];
+  outputDir?: string;
+  autoPrefix?: string;
+  /** 多文件分组合并成功后移除源文件（进回收站） */
+  removeOrigin?: boolean;
+}): Promise<{
+  results: { name: string; taskId?: string; output?: string; error?: string }[];
+}> => {
+  const res = await request.post(`/task/mergeVideoGroups`, data);
+  return res.data;
+};
+
 export type TimeBatchArchiveStatus = "ready" | "inBatchDir" | "unrecognized" | "conflict" | "recent";
 
 export interface TimeBatchArchiveItem {
@@ -416,6 +470,8 @@ const task = {
   downloadVideo,
   cut,
   checkMergeVideos,
+  scanVideoGroups,
+  mergeVideoGroups,
   scanTimeBatchArchive,
   runTimeBatchArchive,
   addExtraVideoTask,

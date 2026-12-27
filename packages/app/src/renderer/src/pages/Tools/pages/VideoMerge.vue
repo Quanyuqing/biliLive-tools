@@ -3,288 +3,438 @@
     <header class="page-header">
       <div>
         <h2>视频合并</h2>
-        <p>按文件列表顺序合并多个视频，可同时合并对应弹幕</p>
+        <p>
+          按目录扫描：同一前缀的所有分段归为一组（跨日期也合并），以组内最早文件日期命名；成品文件单独显示
+        </p>
       </div>
-      <n-button text type="primary" @click="openQueue">查看任务队列</n-button>
+      <div class="header-actions">
+        <n-button text type="primary" @click="router.push({ name: 'VideoMergeManual' })">
+          手动合并（按文件列表）
+        </n-button>
+        <n-button text type="primary" @click="openQueue">查看任务队列</n-button>
+      </div>
     </header>
 
-    <div class="workspace-grid">
-      <n-card class="workspace-card file-card" :bordered="false">
-        <template #header>
-          <div class="card-heading"><span class="step-number">1</span>输入文件</div>
-        </template>
-        <template #header-extra>
-          <div class="file-actions">
-            <n-text depth="3">已选择 {{ fileList.length }} 个</n-text>
-            <n-dropdown
-              :options="sortOptions"
-              :disabled="fileList.length < 2 || submitting"
-              @select="sortFiles"
-            >
-              <n-button size="small" :disabled="fileList.length < 2 || submitting">排序</n-button>
-            </n-dropdown>
-            <n-button size="small" :disabled="submitting" @click="addVideo">添加文件</n-button>
-            <n-button size="small" :disabled="fileList.length === 0 || submitting" @click="clear">
-              清空
-            </n-button>
-          </div>
-        </template>
-
-        <FileSelect
-          ref="fileSelect"
-          v-model="fileList"
-          :extensions="[...supportedVideoExtensions, 'xml']"
-          :disable-edit="true"
-          area-placeholder="请选择至少两个视频文件"
+    <n-card size="small" :bordered="true" class="config-card">
+      <div class="dir-row">
+        <span class="dir-label">输入目录</span>
+        <n-input
+          v-model:value="inputDir"
+          placeholder="合并来源文件夹，文件名格式：前缀_2026年9月28日10点00分00秒.ts"
+          clearable
         />
-        <n-text depth="3" class="file-hint">
-          {{
-            isWeb
-              ? "可一次选择多个视频及对应 XML 文件"
-              : "可拖动调整顺序，或点击选择视频及对应 XML 文件"
-          }}
-        </n-text>
-        <n-alert type="warning" style="margin-top: 8px">
-          并非所有容器都支持流复制。如果出现播放问题或未合并文件，可能需要重新编码。
-        </n-alert>
-      </n-card>
-
-      <n-card class="workspace-card settings-card" :bordered="false">
-        <template #header>
-          <div class="card-heading"><span class="step-number">2</span>设置</div>
-        </template>
-
-        <div class="setting-section source-option">
-          <n-checkbox v-model:checked="options.mergeXml">合并弹幕</n-checkbox>
-          <n-text depth="3">需要为每个视频选择对应的弹幕文件</n-text>
-        </div>
-
-        <div class="setting-section">
-          <div class="setting-title">保存位置</div>
-          <n-checkbox v-model:checked="options.saveOriginPath">保存到首个视频所在文件夹</n-checkbox>
-          <n-text depth="3" class="setting-hint">
-            {{ options.saveOriginPath ? "输出文件将自动命名" : "提交时选择视频输出文件" }}
-          </n-text>
-        </div>
-      </n-card>
-    </div>
-
-    <n-alert
-      v-if="submissionResult"
-      class="submission-result"
-      :type="
-        submissionResult.videoSubmitted
-          ? submissionResult.xmlError
-            ? 'warning'
-            : 'success'
-          : 'error'
-      "
-      :title="submissionResult.videoSubmitted ? '视频合并任务已提交' : '视频合并任务未提交'"
-      closable
-      @close="submissionResult = null"
-    >
-      <div v-if="submissionResult.videoError">{{ submissionResult.videoError }}</div>
-      <div v-if="submissionResult.xmlError">弹幕合并失败：{{ submissionResult.xmlError }}</div>
-      <div v-else-if="submissionResult.xmlMerged">弹幕合并成功</div>
-      <n-button v-if="submissionResult.videoSubmitted" text type="primary" @click="openQueue">
-        查看任务队列
-      </n-button>
-    </n-alert>
-
-    <div class="submit-bar">
-      <div class="submit-summary">
-        <strong>{{ fileList.length }} 个文件待合并</strong>
-        <n-text depth="3" :title="submitHint">{{ submitHint }}</n-text>
+        <n-button size="small" @click="pickInputDir">选择</n-button>
       </div>
-      <n-button
-        type="primary"
-        size="large"
-        :loading="submitting"
-        :disabled="!canMerge"
-        title="快捷键 Ctrl+Enter"
-        @click="convert"
-      >
-        开始合并（{{ fileList.length }} 个文件）
-      </n-button>
-    </div>
+      <div class="dir-row">
+        <span class="dir-label">输出目录</span>
+        <n-input v-model:value="outputDir" placeholder="默认保存到输入目录" clearable />
+        <n-button size="small" @click="pickOutputDir">选择</n-button>
+      </div>
+      <div class="dir-row options-row">
+        <span class="dir-label">补前缀</span>
+        <n-input
+          v-model:value="autoPrefix"
+          placeholder="可选，如：萌妹精选 → 萌妹精选：张三_2026年12月27日.ts（名称已含前缀时不重复添加）"
+          clearable
+        />
+        <n-checkbox v-model:checked="removeOrigin">合并成功后移除源文件</n-checkbox>
+        <n-button type="primary" :loading="scanning" @click="scan">扫描文件</n-button>
+      </div>
+      <div class="hint-line">
+        同前缀跨日期会合并为一组并使用最早文件日期命名（如 12月27日与12月28日 →
+        12月27日）；多文件使用 -c copy 无损合并为 .ts，单文件分组直接移动并按合并名重命名（保留原扩展名）；不含时间戳跳变修复。
+      </div>
+    </n-card>
+
+    <n-card size="small" :bordered="true">
+      <template #header>
+        <div class="table-header">
+          <span>视频分组</span>
+          <span class="summary-text">{{ summary }}</span>
+        </div>
+      </template>
+      <template #header-extra>
+        <div class="table-actions">
+          <ButtonGroup
+            v-if="groups.length > 0"
+            :options="buttonGroupOptions"
+            @click="handleTableAction"
+          >
+            分组操作
+          </ButtonGroup>
+          <n-button
+            type="primary"
+            :disabled="selectedGroups.length === 0"
+            :loading="merging"
+            @click="handleMerge"
+          >
+            立即合并(ctrl+enter)
+          </n-button>
+        </div>
+      </template>
+
+      <n-data-table
+        :columns="columns"
+        :data="groups"
+        :row-key="(row: VideoGroup) => row.id"
+        :checked-row-keys="checkedRowIds"
+        :pagination="false"
+        :max-height="520"
+        size="small"
+        @update:checked-row-keys="handleCheckedChange"
+      />
+      <div v-if="groups.length === 0" class="empty-tip">
+        尚未扫描，请先选择输入目录后点击「扫描文件」
+      </div>
+    </n-card>
   </div>
 </template>
 
 <script setup lang="ts">
-import { toReactive } from "@vueuse/core";
+import { NButton, NTag } from "naive-ui";
 import hotkeys from "hotkeys-js";
 import { useRouter } from "vue-router";
 
-import FileSelect from "@renderer/pages/Tools/pages/Burn/components/FileSelect.vue";
-import { useAppConfig } from "@renderer/stores";
-import { formatFile, supportedVideoExtensions } from "@renderer/utils";
-import { taskApi, danmaApi } from "@renderer/apis";
-import { showSaveDialog } from "@renderer/utils/fileSystem";
+import ButtonGroup from "@renderer/components/ButtonGroup.vue";
+import { taskApi } from "@renderer/apis";
+import type { VideoGroup } from "@renderer/apis/task";
+import { showDirectoryDialog } from "@renderer/utils/fileSystem";
 import { useConfirm } from "@renderer/hooks";
 
-defineOptions({ name: "VideoMerge" });
+defineOptions({
+  name: "VideoMerge",
+});
 
 const notice = useNotice();
 const confirm = useConfirm();
 const router = useRouter();
-const isWeb = window.isWeb;
-const { appConfig } = storeToRefs(useAppConfig());
 
-const fileList = ref<
-  { id: string; title: string; videoPath: string; danmakuPath?: string; ext?: string }[]
->([]);
-const fileSelect = ref<InstanceType<typeof FileSelect> | null>(null);
-const submitting = ref(false);
-const submissionResult = ref<{
-  videoSubmitted: boolean;
-  videoError?: string;
-  xmlMerged?: boolean;
-  xmlError?: string;
-} | null>(null);
+const inputDir = ref("");
+const outputDir = ref("");
+const autoPrefix = ref("");
+const removeOrigin = ref(false);
+const scanning = ref(false);
+const merging = ref(false);
+const groups = ref<VideoGroup[]>([]);
+const checkedRowIds = ref<string[]>([]);
 
-watch(submissionResult, (result, _, onCleanup) => {
-  if (!result?.videoSubmitted || result.xmlError) return;
-  const timer = setTimeout(() => {
-    submissionResult.value = null;
-  }, 10000);
-  onCleanup(() => clearTimeout(timer));
-});
+const buttonGroupOptions = computed(() => [
+  { key: "selectAll", label: "全选" },
+  { key: "deselectAll", label: "取消全选" },
+]);
 
-const options = toReactive(
-  computed({
-    get: () => appConfig.value.tool.videoMerge,
-    set: (value) => {
-      appConfig.value.tool.videoMerge = value;
-    },
-  }),
+const selectableGroups = computed(() => groups.value.filter((g) => !g.isFinished));
+
+const selectedGroups = computed(() =>
+  selectableGroups.value.filter((g) => checkedRowIds.value.includes(g.id)),
 );
 
-const sortOptions = [
-  { key: "asc", label: "文件名升序" },
-  { key: "desc", label: "文件名降序" },
-];
-const sortFiles = (key: string | number) => {
-  const direction = key === "asc" ? 1 : -1;
-  fileList.value.sort(
-    (a, b) => direction * a.videoPath.localeCompare(b.videoPath, "zh-Hans-CN", { numeric: true }),
-  );
+const summary = computed(() => {
+  if (groups.value.length === 0) return "";
+  const totalFiles = groups.value.reduce((acc, g) => acc + g.count, 0);
+  return `${groups.value.length} 个分组 / ${totalFiles} 个文件，已选 ${selectedGroups.value.length} 组`;
+});
+
+const formatSize = (bytes: number): string => {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
 };
 
-const canMerge = computed(
-  () =>
-    !submitting.value &&
-    fileList.value.length >= 2 &&
-    (!options.mergeXml || fileList.value.every((item) => !!item.danmakuPath)),
-);
-const submitHint = computed(() => {
-  if (submitting.value) return "正在检查并提交合并任务";
-  if (fileList.value.length < 2) return "请至少添加两个视频文件";
-  if (options.mergeXml && fileList.value.some((item) => !item.danmakuPath)) {
-    return "请为每个视频选择弹幕文件";
-  }
-  return options.saveOriginPath ? "输出到首个视频所在文件夹" : "提交时选择输出文件";
-});
+/** 净化分组名（与后端 buildOutputBase 的基础净化一致，用于界面预览） */
+const sanitizeBase = (value: string): string => {
+  const emojiRe =
+    /[\u{1F000}-\u{1FAFF}\u{1F1E6}-\u{1F1FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu;
+  const base = value
+    .replace(emojiRe, "")
+    .replace(/[<>:"/\\|?*]/g, "_")
+    .trim();
+  return base || "未命名";
+};
 
-onActivated(() => {
-  hotkeys("ctrl+enter", () => {
-    convert();
-  });
-});
-onDeactivated(() => hotkeys.unbind("ctrl+enter"));
-onUnmounted(() => hotkeys.unbind("ctrl+enter"));
+/** 分组显示名：以合并后的文件名为准（含补前缀预览，与后端 buildOutputBase 逻辑一致） */
+const outputDisplayName = (row: VideoGroup): string => {
+  const base = row.isFinished ? sanitizeBase(row.name) : row.outputName;
+  const prefixRaw = autoPrefix.value.trim();
+  if (!prefixRaw) return base;
+  let prefix = prefixRaw
+    .replace(/[\u{1F000}-\u{1FAFF}\u{1F1E6}-\u{1F1FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, "")
+    .replace(/:/g, "：")
+    .replace(/[<>"/\\|?*]/g, "_")
+    .trim();
+  if (!prefix.endsWith("：")) prefix = `${prefix}：`;
+  const prefixBody = prefix.slice(0, -1);
+  if (prefixBody && (base.includes(prefixBody) || base.includes("："))) return base;
+  return `${prefix}${base}`;
+};
 
-const convert = async () => {
-  if (submitting.value) return;
-  if (fileList.value.length < 2) {
-    notice.error({ title: "至少选择2个文件" });
-    return;
-  }
-  if (options.mergeXml && fileList.value.some((item) => !item.danmakuPath)) {
-    notice.error({ title: "所有视频文件必须全部选择弹幕文件" });
-    return;
-  }
-
-  submitting.value = true;
-  submissionResult.value = null;
-  const files = fileList.value.map((item) => ({ ...item }));
-  const taskOptions = { ...options };
-
-  try {
-    const result = await taskApi.checkMergeVideos(files.map((item) => item.videoPath));
-    if (result.errors.length || result.warnings.length) {
-      const [status] = await confirm.warning({
-        title: "继续合并很有可能出现问题，是否继续？",
-        content: [...result.errors, ...result.warnings].join("\n"),
-      });
-      if (!status) return;
-    }
-
-    let videoOutput: string | undefined;
-    let xmlOutput: string | undefined;
-    if (!taskOptions.saveOriginPath) {
-      const video = formatFile(files[0].videoPath);
-      videoOutput = await showSaveDialog({
-        defaultPath: window.path.join(video.dir, `${video.name}-合并.mp4`),
-      });
-      if (!videoOutput) return;
-
-      if (taskOptions.mergeXml) {
-        const xml = formatFile(files[0].danmakuPath!);
-        xmlOutput = await showSaveDialog({
-          defaultPath: window.path.join(xml.dir, `${xml.name}-合并.xml`),
-        });
-        if (!xmlOutput) return;
-      }
-    }
-
-    await taskApi.mergeVideos(
-      files.map((item) => item.videoPath),
-      { output: videoOutput, ...taskOptions },
-    );
-    fileList.value = fileList.value.filter((item) => !files.some((file) => file.id === item.id));
-    submissionResult.value = { videoSubmitted: true };
-
-    if (taskOptions.mergeXml) {
-      try {
-        await danmaApi.mergeXml(
-          files.map((item) => ({ videoPath: item.videoPath, danmakuPath: item.danmakuPath! })),
+const columns = computed(() => [
+  {
+    type: "selection" as const,
+    disabled: (row: VideoGroup) => row.isFinished,
+  },
+  {
+    title: "合并后名称",
+    key: "name",
+    render(row: VideoGroup) {
+      const displayName = outputDisplayName(row);
+      const differs = displayName !== row.name;
+      return h("div", { style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap" }, [
+        h(
+          "span",
           {
-            output: xmlOutput,
-            saveOriginPath: taskOptions.saveOriginPath,
-            saveMeta: true,
+            title: differs
+              ? `组名：${row.name}（跨日期已归并，以最早文件日期命名）`
+              : row.name,
           },
-        );
-        submissionResult.value = { videoSubmitted: true, xmlMerged: true };
-      } catch (error) {
-        submissionResult.value = {
-          videoSubmitted: true,
-          xmlError: error instanceof Error ? error.message : String(error),
-        };
+          displayName,
+        ),
+        row.isFinished
+          ? h(
+              NTag,
+              { size: "small", type: "info", bordered: false },
+              { default: () => "成品" },
+            )
+          : null,
+        row.count === 1 && !row.isFinished
+          ? h(
+              NTag,
+              { size: "small", type: "success", bordered: false },
+              { default: () => "单文件·重命名" },
+            )
+          : null,
+      ]);
+    },
+  },
+  {
+    title: "文件数",
+    key: "count",
+    width: 90,
+    align: "center" as const,
+  },
+  {
+    title: "总大小",
+    key: "sizeBytes",
+    width: 120,
+    align: "right" as const,
+    render(row: VideoGroup) {
+      return formatSize(row.sizeBytes);
+    },
+  },
+  {
+    title: "操作",
+    key: "actions",
+    width: 90,
+    render(row: VideoGroup) {
+      return h(
+        NButton,
+        {
+          size: "tiny",
+          onClick: () => viewGroupFiles(row),
+        },
+        { default: () => "查看" },
+      );
+    },
+  },
+]);
+
+const pickInputDir = async () => {
+  const dir = await showDirectoryDialog({ defaultPath: inputDir.value || undefined });
+  if (dir) {
+    inputDir.value = dir;
+    if (!outputDir.value) outputDir.value = dir;
+  }
+};
+
+const pickOutputDir = async () => {
+  const dir = await showDirectoryDialog({
+    defaultPath: outputDir.value || inputDir.value || undefined,
+  });
+  if (dir) outputDir.value = dir;
+};
+
+const scan = async () => {
+  if (!inputDir.value) {
+    notice.error({ title: "请先选择输入目录", duration: 1000 });
+    return;
+  }
+  scanning.value = true;
+  checkedRowIds.value = [];
+  try {
+    const res = await taskApi.scanVideoGroups(inputDir.value, {
+      recursive: true,
+      excludeDirs: outputDir.value ? [outputDir.value] : [],
+    });
+    groups.value = res.groups;
+    checkedRowIds.value = selectableGroups.value.map((g) => g.id);
+    notice.success({ title: `扫描完成，共 ${res.groups.length} 个分组`, duration: 1000 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    notice.error({ title: message, duration: 3000 });
+  } finally {
+    scanning.value = false;
+  }
+};
+
+const handleCheckedChange = (keys: Array<string | number>) => {
+  checkedRowIds.value = keys as string[];
+};
+
+const handleTableAction = (key?: string | number) => {
+  if (key === "selectAll") {
+    checkedRowIds.value = selectableGroups.value.map((g) => g.id);
+  } else if (key === "deselectAll") {
+    checkedRowIds.value = [];
+  }
+};
+
+const viewGroupFiles = (row: VideoGroup) => {
+  const list = row.files.map((f) => `${f.name}\t${new Date(f.timestamp).toLocaleString()}`).join("\n");
+  useDialog().info({
+    title: `分组：${row.name}（${row.count} 个文件，按录制时间升序）`,
+    content: h("pre", { style: "white-space:pre-wrap;max-height:50vh;overflow:auto" }, list),
+  });
+};
+
+const handleMerge = async () => {
+  const selected = selectedGroups.value;
+  if (selected.length === 0) {
+    notice.error({ title: "请先勾选要合并的分组", duration: 1000 });
+    return;
+  }
+  if (merging.value) return;
+
+  // 合并前一致性检查（编码/分辨率/采样率），只提示不阻断；单文件分组跳过
+  const problemLines: string[] = [];
+  for (const group of selected) {
+    if (group.count < 2) continue;
+    try {
+      const result = await taskApi.checkMergeVideos(group.files.map((f) => f.path));
+      const issues = [...result.errors, ...result.warnings];
+      if (issues.length > 0) {
+        problemLines.push(`【${group.name}】${issues.join("；")}`);
       }
+    } catch (error) {
+      console.warn("checkMergeVideos failed", group.name, error);
+    }
+  }
+  if (problemLines.length > 0) {
+    const [status] = await confirm.warning({
+      title: "部分分组参数不一致，合并很可能出现问题，是否继续？",
+      content: problemLines.join("\n"),
+    });
+    if (!status) return;
+  }
+
+  const realOutputDir = outputDir.value || inputDir.value;
+  merging.value = true;
+  try {
+    const res = await taskApi.mergeVideoGroups({
+      groups: selected.map((g) => ({ name: g.name, files: g.files.map((f) => f.path) })),
+      outputDir: realOutputDir,
+      autoPrefix: autoPrefix.value.trim(),
+      removeOrigin: removeOrigin.value,
+    });
+    const failed = res.results.filter((r) => r.error);
+    const success = res.results.length - failed.length;
+    if (success > 0) {
+      notice.success({
+        title: removeOrigin.value
+          ? `已提交 ${success} 个任务（合并成功后源文件将进回收站）`
+          : `已提交 ${success} 个任务，可在任务队列中查看进度`,
+        duration: 2000,
+      });
+    }
+    for (const item of failed) {
+      notice.error({ title: `${item.name}：${item.error}`, duration: 3000 });
     }
   } catch (error) {
-    submissionResult.value = {
-      videoSubmitted: false,
-      videoError: error instanceof Error ? error.message : String(error),
-    };
+    const message = error instanceof Error ? error.message : String(error);
+    notice.error({ title: message, duration: 3000 });
   } finally {
-    submitting.value = false;
+    merging.value = false;
   }
 };
 
-const addVideo = () => fileSelect.value?.select();
-const clear = () => {
-  fileList.value = [];
-};
 const openQueue = () => router.push({ name: "Queue" });
+
+onActivated(() => {
+  hotkeys("ctrl+enter", function () {
+    handleMerge();
+  });
+});
+onDeactivated(() => {
+  hotkeys.unbind("ctrl+enter");
+});
+onUnmounted(() => {
+  hotkeys.unbind("ctrl+enter");
+});
 </script>
 
 <style scoped lang="less">
 @import "./workbench.less";
 
-.setting-hint {
-  display: block;
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.config-card {
+  margin-bottom: 12px;
+}
+
+.dir-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+
+  &:last-of-type {
+    margin-bottom: 0;
+  }
+}
+
+.dir-label {
+  min-width: 64px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.options-row {
+  .n-checkbox {
+    margin-right: 4px;
+  }
+}
+
+.hint-line {
   margin-top: 8px;
+  color: var(--text-secondary);
   font-size: 12px;
+  line-height: 1.6;
+}
+
+.table-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.summary-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.empty-tip {
+  color: var(--text-secondary);
+  text-align: center;
+  padding: 26px 0;
 }
 </style>
