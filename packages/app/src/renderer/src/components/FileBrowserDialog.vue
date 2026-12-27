@@ -23,6 +23,19 @@
             />
           </div>
 
+          <!-- 文件类型选择时：全选视频与已选数量 -->
+          <div v-if="props.type === 'file'" class="file-toolbar">
+            <n-button
+              v-if="props.multi"
+              size="small"
+              :disabled="selectableFiles.length === 0"
+              @click="toggleSelectAll"
+            >
+              {{ allSelected ? "取消全选当前文件夹视频" : "全选当前文件夹视频" }}
+            </n-button>
+            <span class="selected-count">已选 {{ selectedFiles.length }} 个视频</span>
+          </div>
+
           <!-- 文件夹与文件展示 -->
           <ul class="file-list">
             <li v-if="currentPath && currentPath !== '/'" @click="goUpDirectory">上一层</li>
@@ -116,6 +129,46 @@ const filename = ref(""); // 跟踪当前文件名
 // const selectedExt = ref<string[]>([]); // 跟踪当前选择的扩展名
 const selectedFiles = ref<string[]>([]);
 const parentPath = ref<string>();
+
+const isListedVideo = (file: BrowserFileItem) => {
+  if (file.type !== "file") return false;
+  if (
+    !props.exts.length ||
+    props.exts.some((ext) => ext === "*" || ext === ".*" || ext === "")
+  ) {
+    return true;
+  }
+  const dotIndex = file.name.lastIndexOf(".");
+  if (dotIndex < 0) return false;
+  const ext = file.name.slice(dotIndex + 1).toLowerCase();
+  return props.exts.some((item) => item.toLowerCase().replace(/^\./, "") === ext);
+};
+
+// 当前文件夹内可勾选的视频文件
+const selectableFiles = computed(() =>
+  files.value.filter(isListedVideo).map((file) => file.path),
+);
+
+// 当前文件夹内视频是否已全部勾选
+const allSelected = computed(
+  () =>
+    selectableFiles.value.length > 0 &&
+    selectableFiles.value.every((path) => selectedFiles.value.includes(path)),
+);
+
+// 一键勾选/取消勾选当前文件夹全部视频文件
+const toggleSelectAll = () => {
+  if (allSelected.value) {
+    const current = new Set(selectableFiles.value);
+    selectedFiles.value = selectedFiles.value.filter((path) => !current.has(path));
+    return;
+  }
+  const merged = new Set(selectedFiles.value);
+  for (const path of selectableFiles.value) {
+    merged.add(path);
+  }
+  selectedFiles.value = [...merged];
+};
 
 let runCount = 0;
 // 获取文件列表
@@ -309,6 +362,19 @@ const themeStore = useThemeStore();
 .file-size {
   flex: none;
   color: var(--text-color-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.file-toolbar {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.selected-count {
+  color: var(--text-color-3);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
