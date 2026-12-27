@@ -292,7 +292,7 @@ const viewGroupFiles = (row: VideoGroup) => {
   const list = row.files.map((f) => `${f.name}\t${new Date(f.timestamp).toLocaleString()}`).join("\n");
   useDialog().info({
     title: `分组：${row.name}（${row.count} 个文件，按录制时间升序）`,
-    content: h("pre", { style: "white-space:pre-wrap;max-height:50vh;overflow:auto" }, list),
+    content: () => h("pre", { style: "white-space:pre-wrap;max-height:50vh;overflow:auto" }, list),
   });
 };
 
