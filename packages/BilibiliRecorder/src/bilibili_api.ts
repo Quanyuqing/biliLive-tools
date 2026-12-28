@@ -4,14 +4,20 @@
 import axios from "axios";
 import { assert } from "./utils.js";
 
+// B 站接口会对过旧的浏览器 UA 返回 412（request was banned），需保持较新的桌面 Chrome 画像
+const BILIBILI_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+
 const requester = axios.create({
   timeout: 10e3,
   // axios 会自动读取环境变量中的 http_proxy 和 https_proxy 并应用，
   // 但会导致请求报错 "Client network socket disconnected before secure TLS connection was established"。
   proxy: false,
   headers: {
-    "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+    "User-Agent": BILIBILI_USER_AGENT,
+    Accept: "application/json, text/plain, */*",
+    "Accept-Language": "zh-CN,zh;q=0.9",
+    Referer: "https://live.bilibili.com/",
   },
 });
 
@@ -223,8 +229,10 @@ export async function getRoomPlayInfo(
 export async function getBuvidConf() {
   const res = await fetch("https://api.bilibili.com/x/frontend/finger/spi", {
     headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      "User-Agent": BILIBILI_USER_AGENT,
+      Accept: "application/json, text/plain, */*",
+      "Accept-Language": "zh-CN,zh;q=0.9",
+      Referer: "https://live.bilibili.com/",
     },
   });
 

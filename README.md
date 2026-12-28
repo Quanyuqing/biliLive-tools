@@ -36,6 +36,11 @@
 
 # DIY 更新日志
 
+## 4.5.1-fix1（2026-12-28）修复 B 站接口 412（request was banned）
+
+- **原因**：B 站接口开始拦截过旧的浏览器 UA，`BilibiliRecorder` 原先使用 `Chrome/119.0.0.0`，导致 `room_init`、`getRoomBaseInfo` 等接口持续返回 HTTP 412（`code -412, request was banned`）。
+- **修复**：将 `packages/BilibiliRecorder/src/bilibili_api.ts` 的 User-Agent 更新为 Windows Chrome 159，并统一补充 `Accept`、`Accept-Language`、`Referer: https://live.bilibili.com/`；`getBuvidConf()` 同步使用新 UA 与请求头。
+
 ## 4.5.0-fix3（2026-12-28）快手限流与滑块风控处理优化
 
 - **请求过快（errorType 2 / HTTP 429）**：单独识别为限流并进入全局冷却（60 秒起步，连续触发翻倍至最长 10 分钟），不再立即重建会话重试；冷却期间所有房间快速失败、不发网络请求。
