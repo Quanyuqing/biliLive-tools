@@ -13,6 +13,7 @@ import {
   extractKuaishouRoomId,
   getInfo,
   getStream as fetchKuaishouStream,
+  KuaishouError,
 } from "./stream.js";
 
 import type {
@@ -137,7 +138,11 @@ const checkLiveStatusAndRecord: Recorder["checkLiveStatusAndRecord"] = async fun
   } catch (error) {
     this.emit("stateChange", {
       state: "check-error",
-      msg: `检查失败，` + (error instanceof Error ? error.message : String(error)),
+      msg:
+        error instanceof KuaishouError &&
+        (error.kind === "rate" || error.kind === "captcha")
+          ? error.message
+          : `检查失败，` + (error instanceof Error ? error.message : String(error)),
     });
     throw error;
   }
@@ -166,7 +171,10 @@ const checkLiveStatusAndRecord: Recorder["checkLiveStatusAndRecord"] = async fun
 
     this.emit("stateChange", {
       state: "check-error",
-      msg: `检查失败，` + (err instanceof Error ? err.message : String(err)),
+      msg:
+        err instanceof KuaishouError && (err.kind === "rate" || err.kind === "captcha")
+          ? err.message
+          : `检查失败，` + (err instanceof Error ? err.message : String(err)),
     });
     throw err;
   }

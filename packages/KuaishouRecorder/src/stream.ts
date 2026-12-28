@@ -6,37 +6,57 @@ export const KUAISHOU_ORIGIN = "https://live.kuaishou.com";
 export const KUAISHOU_HOST = "live.kuaishou.com";
 const KUAISHOU_PAGE_PATH_PREFIX = "/u/";
 
-// 与页面指纹保持一致的桌面 Chrome 画像
+// 与本机 Chrome 对齐的桌面 Windows 画像
 export const KUAISHOU_MEDIA_UA =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
 
 const SESSION_LIFETIME_MS = 30 * 60 * 1000;
-const DETAIL_CACHE_TTL_MS = 3 * 1000;
+const DETAIL_CACHE_TTL_MS = 8 * 1000;
 const REQUEST_TIMEOUT_MS = 15 * 1000;
+// 快手对匿名页面请求有较严格的频率限制（errorType 2），全局串行限速并留出间隔
+const MIN_PAGE_REQUEST_GAP_MS = 2000;
+const PAGE_REQUEST_JITTER_MS = 1000;
+// 触发“请求过快”后的全局冷却：60s 起步，连续触发翻倍，最多 10 分钟
+const RATE_LIMIT_BASE_COOLDOWN_MS = 60 * 1000;
+const RATE_LIMIT_MAX_COOLDOWN_MS = 10 * 60 * 1000;
+// 触发滑块验证（errorType 400002）后的全局冷却：5 分钟起步，最多 30 分钟
+const CAPTCHA_BASE_COOLDOWN_MS = 5 * 60 * 1000;
+const CAPTCHA_MAX_COOLDOWN_MS = 30 * 60 * 1000;
+// 用户 Cookie 触发滑块后，临时降级为匿名会话的时长
+const COOKIE_SUSPEND_TTL_MS = 10 * 60 * 1000;
 const ACCEPT_PAGE =
   "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3";
 
 const BROWSER_HEADERS: Record<string, string> = {
   "User-Agent": KUAISHOU_MEDIA_UA,
   "Accept-Language": "zh-CN,zh;q=0.9",
-  "sec-ch-ua": '"Chromium";v="140", "Not_A Brand";v="24", "Google Chrome";v="140"',
+  "sec-ch-ua": '"Chromium";v="159", "Not_A Brand";v="24", "Google Chrome";v="159"',
   "sec-ch-ua-mobile": "?0",
-  "sec-ch-ua-platform": '"macOS"',
+  "sec-ch-ua-platform": '"Windows"',
 };
 
 const WEB_HEADERS: Record<string, string> = {
   ...BROWSER_HEADERS,
   Accept: ACCEPT_PAGE,
+  "Cache-Control": "max-age=0",
+  "Upgrade-Insecure-Requests": "1",
   "sec-fetch-dest": "document",
   "sec-fetch-mode": "navigate",
-  "sec-fetch-site": "same-origin",
+  "sec-fetch-site": "none",
   "sec-fetch-user": "?1",
 };
 
 const DEVICE_REPORT_URL =
   "https://log-sdk.ksapisrv.com/rest/wd/common/log/collect/misc2?v=3.9.49&kpn=KS_GAME_LIVE_PC";
 
-export type KuaishouErrorKind = "risk" | "notfound" | "changed" | "network" | "empty" | "rate";
+export type KuaishouErrorKind =
+  | "risk"
+  | "captcha"
+  | "notfound"
+  | "changed"
+  | "network"
+  | "empty"
+  | "rate";
 
 export class KuaishouError extends Error {
   readonly kind: KuaishouErrorKind;
@@ -93,6 +113,17 @@ interface InternalTier {
 let session: KuaishouSession | null = null;
 let bootstrapTask: { url: string; promise: Promise<AxiosResponse> } | null = null;
 let reportTask: Promise<void> = Promise.resolve();
+
+// 快手页面请求的全局节流与风控冷却状态（所有房间共享）
+let pageRequestChain: Promise<void> = Promise.resolve();
+let nextPageRequestAt = 0;
+let blockedUntil = 0;
+let blockedKind: "rate" | "captcha" | null = null;
+let rateLimitStrike = 0;
+let captchaStrike = 0;
+// 用户 Cookie 被滑块拦截时，短时间优先降级匿名会话
+let suspendedCookie: string | null = null;
+let suspendedCookieUntil = 0;
 
 const detailCache = new Map<string, { detail: KuaishouRoomDetail; at: number }>();
 
@@ -205,7 +236,116 @@ function normalizeCookie(cookie?: string): string {
   return (cookie ?? "").replace(CONTROL_CHARACTERS, "").trim();
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function formatDuration(ms: number): string {
+  if (ms >= 60 * 1000) return `${Math.ceil(ms / 60000)} 分钟`;
+  return `${Math.ceil(ms / 1000)} 秒`;
+}
+
+function pageBlockedError(): KuaishouError {
+  const remainingMs = Math.max(0, blockedUntil - Date.now());
+  if (blockedKind === "captcha") {
+    return new KuaishouError(
+      "captcha",
+      `快手触发滑块验证，已自动暂停请求，约 ${formatDuration(remainingMs)}后恢复；请在浏览器打开 live.kuaishou.com 完成滑块验证，或更换 Cookie`,
+    );
+  }
+  return new KuaishouError(
+    "rate",
+    `快手请求过快，已自动暂停请求，约 ${formatDuration(remainingMs)}后恢复检查`,
+  );
+}
+
+function applyPageBlock(kind: "rate" | "captcha", until: number): void {
+  if (until >= blockedUntil) {
+    blockedUntil = until;
+    blockedKind = kind;
+  }
+  nextPageRequestAt = Math.max(nextPageRequestAt, blockedUntil);
+}
+
+/**
+ * 记录一次“请求过快/限额”：进入全局冷却并逐次加倍（60s → 120s → 240s → 480s → 10min）。
+ * 返回本次冷却毫秒数。
+ */
+function noteRateLimit(): number {
+  rateLimitStrike = Math.min(rateLimitStrike + 1, 5);
+  const base = Math.min(
+    RATE_LIMIT_BASE_COOLDOWN_MS * Math.pow(2, rateLimitStrike - 1),
+    RATE_LIMIT_MAX_COOLDOWN_MS,
+  );
+  const jitter = Math.floor(base * 0.1 * Math.random());
+  applyPageBlock("rate", Date.now() + base + jitter);
+  return blockedUntil - Date.now();
+}
+
+/**
+ * 记录一次滑块验证（errorType 400002）：进入更长全局冷却（5min 起，逐次翻倍，最多 30min）。
+ */
+function noteCaptcha(): number {
+  captchaStrike = Math.min(captchaStrike + 1, 4);
+  const base = Math.min(
+    CAPTCHA_BASE_COOLDOWN_MS * Math.pow(2, captchaStrike - 1),
+    CAPTCHA_MAX_COOLDOWN_MS,
+  );
+  const jitter = Math.floor(base * 0.1 * Math.random());
+  applyPageBlock("captcha", Date.now() + base + jitter);
+  return blockedUntil - Date.now();
+}
+
+function notePageSuccess(): void {
+  rateLimitStrike = 0;
+  captchaStrike = 0;
+  blockedUntil = 0;
+  blockedKind = null;
+}
+
+function isCookieSuspended(cookie: string): boolean {
+  return suspendedCookie === cookie && Date.now() < suspendedCookieUntil;
+}
+
+function suspendCookie(cookie: string): void {
+  suspendedCookie = cookie;
+  suspendedCookieUntil = Date.now() + COOKIE_SUSPEND_TTL_MS;
+}
+
+export function getKuaishouRateLimitStatus(): {
+  cooling: boolean;
+  remainingMs: number;
+  kind: "rate" | "captcha" | null;
+} {
+  const remainingMs = Math.max(0, blockedUntil - Date.now());
+  return { cooling: remainingMs > 0, remainingMs, kind: remainingMs > 0 ? blockedKind : null };
+}
+
+/**
+ * 全局串行 + 最小间隔 + 冷却检查：
+ * 同一时刻只发出一个快手页面请求，相邻请求间隔至少 MIN_PAGE_REQUEST_GAP_MS（再加随机抖动），
+ * 冷却期间直接快速失败，不再发出任何网络请求。
+ */
+async function acquirePageRequestSlot(): Promise<void> {
+  const previous = pageRequestChain;
+  let release!: () => void;
+  pageRequestChain = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    if (Date.now() < blockedUntil) throw pageBlockedError();
+    const wait = nextPageRequestAt - Date.now();
+    if (wait > 0) await sleep(wait + Math.floor(Math.random() * PAGE_REQUEST_JITTER_MS));
+    if (Date.now() < blockedUntil) throw pageBlockedError();
+    nextPageRequestAt = Date.now() + MIN_PAGE_REQUEST_GAP_MS;
+  } finally {
+    release();
+  }
+}
+
 async function httpGet(url: string, headers: Record<string, string>): Promise<AxiosResponse> {
+  await acquirePageRequestSlot();
   try {
     return await axios.get(url, {
       headers,
@@ -349,7 +489,7 @@ function extractInitialState(html: string): Record<string, any> {
   const marker = STATE_MARKER.exec(html);
   if (!marker) {
     if (CAPTCHA_REGEX.test(html)) {
-      throw new KuaishouError("risk", "快手直播间页面触发了验证码/安全验证");
+      throw new KuaishouError("captcha", "快手直播间页面触发了滑块/安全验证");
     }
     throw new KuaishouError("changed", "快手直播间页面中未找到 __INITIAL_STATE__，页面结构可能已变化");
   }
@@ -421,7 +561,9 @@ function isRiskOrChanged(error: unknown): boolean {
 
 function checkStatus(status: number, isUserCookie: boolean, what: string): void {
   if (status >= 200 && status < 300) return;
-  if (status === 429) throw new KuaishouError("rate", `${what}：HTTP 429 请求过快`);
+  if (status === 429) {
+    throw new KuaishouError("rate", `${what}：HTTP 429 请求过快`);
+  }
   if (status >= 500) throw new KuaishouError("network", `${what}：HTTP ${status}`);
   if (status === 401 || status === 403) {
     throw new KuaishouError(
@@ -571,8 +713,8 @@ function parseRoomDetail(
   checkStatus(options.status, options.isUserCookie, "快手直播间页面");
   if (options.url && /captcha/i.test(options.url)) {
     throw new KuaishouError(
-      "risk",
-      `快手页面跳转到验证页面${options.isUserCookie ? "（当前 Cookie 可能已失效或触发风控）" : ""}`,
+      "captcha",
+      `快手页面跳转到滑块验证页${options.isUserCookie ? "（当前 Cookie 可能触发风控）" : ""}`,
     );
   }
   const state = extractInitialState(html);
@@ -590,6 +732,20 @@ function parseRoomDetail(
     const title = asString(errorObject?.title);
     if (type === 22) {
       throw new KuaishouError("notfound", `快手直播间不存在${title ? `（${title}）` : ""}`);
+    }
+    if (type === 2) {
+      // errorType 2 = 请求过快：不要立即重试（重试只会让限流更久），进入全局冷却
+      throw new KuaishouError(
+        "rate",
+        `快手页面返回错误 errorType 2${title ? ` ${title}` : ""}`,
+      );
+    }
+    if (type === 400002 || CAPTCHA_REGEX.test(title)) {
+      // errorType 400002 = 需要完成滑块验证，进入更长的全局冷却，不重试
+      throw new KuaishouError(
+        "captcha",
+        `快手页面触发滑块验证（errorType ${Number.isFinite(type) ? type : 400002}${title ? `：${title}` : ""}）`,
+      );
     }
     throw new KuaishouError(
       "risk",
@@ -609,6 +765,9 @@ function parseRoomDetail(
     .find(Boolean);
   const title = area || firstLine || "";
 
+  // 成功拿到有效房间页（无论是否开播）即视为限流已解除
+  notePageSuccess();
+
   return {
     roomId: requestedId.trim(),
     living,
@@ -625,11 +784,33 @@ function parseRoomDetail(
   };
 }
 
+function finalizeKuaishouError(error: unknown): never {
+  if (error instanceof KuaishouError) {
+    if (error.kind === "rate" || error.kind === "captcha") {
+      // 已经处于冷却中（请求入口直接拦截）时，不重复延长冷却
+      if (Date.now() < blockedUntil) throw error;
+      if (error.kind === "rate") {
+        const cooldownMs = noteRateLimit();
+        throw new KuaishouError(
+          "rate",
+          `${error.message}，已自动暂停请求 ${formatDuration(cooldownMs)}`,
+        );
+      }
+      const cooldownMs = noteCaptcha();
+      throw new KuaishouError(
+        "captcha",
+        `${error.message}，已自动暂停请求 ${formatDuration(cooldownMs)}；请在浏览器打开 live.kuaishou.com 完成滑块验证，或更换 Cookie`,
+      );
+    }
+  }
+  throw error;
+}
+
 /**
  * 读取房间页（参考 pure_live）：
- * - 用户 Cookie 单独使用，不走匿名会话，失败不重试
+ * - 用户 Cookie 单独使用；若被滑块/风控拦截，临时降级为匿名会话再试一次
  * - 匿名时优先复用 30 分钟会话；首次进入时用裸 GET 房间页建立会话并尽量直接复用这次响应
- * - 页面被风控或结构异常时丢弃会话、重新建立并重试一次
+ * - 仅在风控/结构异常时丢弃会话重建重试一次；限流(2)、滑块(400002) 不重试，直接进入全局冷却
  */
 async function fetchRoomDetail(
   roomId: string,
@@ -643,57 +824,73 @@ async function fetchRoomDetail(
   const url = roomPageUrl(id);
   const login = normalizeCookie(opts.cookie);
 
-  if (login) {
-    const response = await httpGet(url, pageRequestHeaders(login));
-    return parseRoomDetail(String(response.data ?? ""), id, {
+  const parse = (response: AxiosResponse, cookieUsed: string, isUserCookie: boolean) =>
+    parseRoomDetail(String(response.data ?? ""), id, {
       status: response.status,
       url: getFinalUrl(response) || url,
-      cookieUsed: login,
-      isUserCookie: true,
+      cookieUsed,
+      isUserCookie,
       issuedAt: Date.now(),
     });
-  }
 
-  let visit: AxiosResponse | null =
-    opts.ensureSession === false ? null : await ensureSession(url);
+  const anonymousFlow = async (): Promise<KuaishouRoomDetail> => {
+    let visit: AxiosResponse | null =
+      opts.ensureSession === false
+        ? null
+        : await ensureSession(url).catch((error) => finalizeKuaishouError(error));
+    let lastError: unknown;
 
-  for (let attempt = 0; attempt <= 1; attempt++) {
-    if (visit) {
-      const cookieUsed = sessionCookieHeader() ?? "";
-      try {
-        return parseRoomDetail(String(visit.data ?? ""), id, {
-          status: visit.status,
-          url: getFinalUrl(visit) || url,
-          cookieUsed,
-          isUserCookie: false,
-          issuedAt: Date.now(),
-        });
-      } catch (error) {
-        if (!isRiskOrChanged(error)) throw error;
-        // 与 pure_live 一致：会话引导页解析失败时，再携带会话请求一次由正式请求决定
+    for (let attempt = 0; attempt <= 1; attempt++) {
+      if (visit) {
+        const cookieUsed = sessionCookieHeader() ?? "";
+        try {
+          return parse(visit, cookieUsed, false);
+        } catch (error) {
+          if (!isRiskOrChanged(error)) finalizeKuaishouError(error);
+          // 与 pure_live 一致：会话引导页解析失败时，再携带会话请求一次由正式请求决定
+        }
       }
+
+      await reportTask;
+      const cookie = sessionCookieHeader();
+      const response = await httpGet(url, pageRequestHeaders(cookie ?? undefined)).catch((error) =>
+        finalizeKuaishouError(error),
+      );
+      try {
+        return parse(response, cookie ?? "", false);
+      } catch (error) {
+        if (attempt > 0 || !isRiskOrChanged(error)) finalizeKuaishouError(error);
+        lastError = error;
+      }
+
+      session = null;
+      visit = await ensureSession(url).catch((error) => finalizeKuaishouError(error));
     }
 
-    await reportTask;
-    const cookie = sessionCookieHeader();
-    const response = await httpGet(url, pageRequestHeaders(cookie ?? undefined));
+    throw lastError ?? new KuaishouError("risk", "快手直播间页面读取失败，请稍后重试");
+  };
+
+  if (login && !isCookieSuspended(login)) {
     try {
-      return parseRoomDetail(String(response.data ?? ""), id, {
-        status: response.status,
-        url: getFinalUrl(response) || url,
-        cookieUsed: cookie ?? "",
-        isUserCookie: false,
-        issuedAt: Date.now(),
-      });
+      const response = await httpGet(url, pageRequestHeaders(login));
+      const detail = parse(response, login, true);
+      if (suspendedCookie === login) {
+        suspendedCookie = null;
+        suspendedCookieUntil = 0;
+      }
+      return detail;
     } catch (error) {
-      if (attempt > 0 || !isRiskOrChanged(error)) throw error;
+      const recoverable =
+        error instanceof KuaishouError && (error.kind === "risk" || error.kind === "captcha");
+      if (!recoverable) finalizeKuaishouError(error);
+      // 已处于全局冷却中时直接失败，不额外发请求
+      if (Date.now() < blockedUntil) finalizeKuaishouError(error);
+      // 用户 Cookie 被滑块/风控拦截：短时间内降级匿名会话
+      suspendCookie(login);
     }
-
-    session = null;
-    visit = await ensureSession(url);
   }
 
-  throw new KuaishouError("risk", "快手直播间页面读取失败，请稍后重试");
+  return anonymousFlow();
 }
 
 async function getRoomDetail(
@@ -719,6 +916,13 @@ export function clearKuaishouCache(): void {
   detailCache.clear();
   session = null;
   bootstrapTask = null;
+  nextPageRequestAt = 0;
+  blockedUntil = 0;
+  blockedKind = null;
+  rateLimitStrike = 0;
+  captchaStrike = 0;
+  suspendedCookie = null;
+  suspendedCookieUntil = 0;
 }
 
 function pickTier(

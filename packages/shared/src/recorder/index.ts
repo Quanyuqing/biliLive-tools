@@ -339,9 +339,11 @@ export async function createRecorderManager(appConfig: AppConfig) {
         waitTime: config?.recorder?.douyin.waitTime ?? waitTime,
       },
       [providerForKuaishou.id]: {
-        autoCheckInterval: (config?.recorder?.kuaishou?.checkInterval ?? autoCheckInterval) * 1000,
-        maxThreadCount: config?.recorder?.kuaishou?.maxThreadCount ?? maxThreadCount,
-        waitTime: config?.recorder?.kuaishou?.waitTime ?? waitTime,
+        // 快手匿名页面限流较严：默认拉长检查间隔、单线程串行、房间之间留出等待
+        autoCheckInterval:
+          (config?.recorder?.kuaishou?.checkInterval ?? Math.max(autoCheckInterval, 120)) * 1000,
+        maxThreadCount: config?.recorder?.kuaishou?.maxThreadCount ?? 1,
+        waitTime: config?.recorder?.kuaishou?.waitTime ?? 3000,
       },
       [providerForXHS.id]: {
         autoCheckInterval: (config?.recorder?.xhs.checkInterval ?? autoCheckInterval) * 1000,

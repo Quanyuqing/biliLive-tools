@@ -586,7 +586,7 @@ export const textInfo = {
     },
     cookie: {
       text: "Cookie",
-      tip: "可选。快手默认会建立匿名会话；遇到验证码或风控时，可填写 live.kuaishou.com 登录后的 Cookie",
+      tip: "可选。快手默认会建立匿名会话；若频繁提示「请求过快 / errorType 2」或「滑块验证 / errorType 400002」，建议填写 live.kuaishou.com 登录后的 Cookie，并适当调大检查间隔；若仍触发滑块，请用浏览器打开 live.kuaishou.com 完成验证后重新获取 Cookie",
     },
   },
 } as const;
