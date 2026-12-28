@@ -579,4 +579,14 @@ export const textInfo = {
             PS: mobile看起来更不容易触发风控，直播html接口是真容易触发风控`,
     },
   },
+  kuaishou: {
+    quality: {
+      text: "画质",
+      tip: "按快手页面返回的清晰度从高到低选择，最高档对应房间当前可用最高画质（如蓝光Plus、蓝光质臻或4K）",
+    },
+    cookie: {
+      text: "Cookie",
+      tip: "可选。快手默认会建立匿名会话；遇到验证码或风控时，可填写 live.kuaishou.com 登录后的 Cookie",
+    },
+  },
 } as const;

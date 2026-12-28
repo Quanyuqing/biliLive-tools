@@ -83,6 +83,8 @@ export default class RecorderConfig {
             return get(globalConfig, "huya.quality");
           } else if (setting.providerId === "DouYin") {
             return get(globalConfig, "douyin.quality");
+          } else if (setting.providerId === "Kuaishou") {
+            return get(globalConfig, "kuaishou.quality");
           } else if (setting.providerId === "TikTok") {
             return get(globalConfig, "tiktok.quality");
           } else {
@@ -104,6 +106,8 @@ export default class RecorderConfig {
         } else if (key === "cookie") {
           if (setting.providerId === "DouYin") {
             return get(globalConfig, "douyin.cookie");
+          } else if (setting.providerId === "Kuaishou") {
+            return get(globalConfig, "kuaishou.cookie");
           } else if (setting.providerId === "XHS") {
             return get(globalConfig, "xhs.cookie");
           } else if (setting.providerId === "TikTok") {
@@ -191,6 +195,9 @@ export default class RecorderConfig {
     } else if (setting.providerId === "DouYin") {
       auth = getValue("cookie");
       uid = setting?.uid;
+    } else if (setting.providerId === "Kuaishou") {
+      auth = getValue("cookie");
+      uid = setting?.uid;
     } else if (setting.providerId === "XHS") {
       auth = getValue("cookie");
       uid = setting?.uid;
@@ -233,8 +240,8 @@ export default class RecorderConfig {
     // 弹幕处理
     let disableProvideCommentsWhenRecording =
       getValue("disableProvideCommentsWhenRecording") ?? true;
-    if (setting.providerId === "XHS") {
-      // 小红书暂不支持弹幕
+    if (setting.providerId === "XHS" || setting.providerId === "Kuaishou") {
+      // 小红书、快手暂不支持弹幕
       disableProvideCommentsWhenRecording = true;
     }
 

@@ -848,6 +848,79 @@
             </n-input-number>
           </n-form-item>
         </n-tab-pane>
+        <n-tab-pane class="tab-pane" name="kuaishou" tab="快手" display-directive="show:lazy">
+          <h3 style="margin-bottom: 10px">快手默认使用匿名会话即可监听和录制；遇到验证码时再补充 Cookie</h3>
+          <n-form-item>
+            <template #label>
+              <Tip :text="textInfo.kuaishou.quality.text" :tip="textInfo.kuaishou.quality.tip"></Tip>
+            </template>
+            <n-select
+              v-model:value="config.recorder.kuaishou.quality"
+              :options="qualityOptions"
+            />
+          </n-form-item>
+          <n-form-item>
+            <template #label>
+              <Tip :text="textInfo.kuaishou.cookie.text" :tip="textInfo.kuaishou.cookie.tip"></Tip>
+            </template>
+            <n-input
+              v-model:value="config.recorder.kuaishou.cookie"
+              type="password"
+              show-password-on="click"
+              placeholder="可选，留空使用匿名会话"
+            />
+          </n-form-item>
+
+          <div class="divider"></div>
+          <n-form-item>
+            <template #label>
+              <Tip
+                :tip="textInfo.common.checkInterval.tip"
+                :text="textInfo.common.checkInterval.text"
+              ></Tip>
+            </template>
+            <n-input-number
+              v-model:value="config.recorder.kuaishou.checkInterval"
+              min="10"
+              step="10"
+              style="width: 220px"
+              :placeholder="textInfo.common.checkInterval.placeholder"
+            >
+              <template #suffix>秒</template>
+            </n-input-number>
+          </n-form-item>
+          <n-form-item>
+            <template #label>
+              <Tip
+                :tip="textInfo.common.maxThreadCount.tip"
+                :text="textInfo.common.maxThreadCount.text"
+              ></Tip>
+            </template>
+            <n-input-number
+              v-model:value="config.recorder.kuaishou.maxThreadCount"
+              min="1"
+              max="10"
+              step="1"
+              style="width: 220px"
+              :placeholder="textInfo.common.maxThreadCount.placeholder"
+            >
+            </n-input-number>
+          </n-form-item>
+          <n-form-item>
+            <template #label>
+              <Tip :text="textInfo.common.waitTime.text" :tip="textInfo.common.waitTime.tip"></Tip>
+            </template>
+            <n-input-number
+              v-model:value="config.recorder.kuaishou.waitTime"
+              min="0"
+              step="1"
+              style="width: 220px"
+              :placeholder="textInfo.common.waitTime.placeholder"
+            >
+              <template #suffix>毫秒</template>
+            </n-input-number>
+          </n-form-item>
+        </n-tab-pane>
       </n-tabs>
     </n-form>
 
@@ -895,6 +968,7 @@ import { useUserInfoStore, useDouyuUserStore } from "@renderer/stores";
 import { useConfirm } from "@renderer/hooks";
 import { loginApi } from "@renderer/apis";
 import {
+  qualityOptions,
   biliQualityOptions,
   douyuQualityOptions,
   huyaQualityOptions,

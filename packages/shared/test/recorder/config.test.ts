@@ -7,6 +7,7 @@ import { provider as providerForDouYu } from "@bililive-tools/douyu-recorder";
 import { provider as providerForHuYa } from "@bililive-tools/huya-recorder";
 import { provider as providerForBiliBili } from "@bililive-tools/bilibili-recorder";
 import { provider as providerForDouYin } from "@bililive-tools/douyin-recorder";
+import { provider as providerForKuaishou } from "@bililive-tools/kuaishou-recorder";
 import { provider as providerForXHS } from "@bililive-tools/xhs-recorder";
 import { provider as providerForTikTok } from "@bililive-tools/tiktok-recorder";
 
@@ -53,12 +54,14 @@ const allProviderIds = [
   providerForBiliBili.id,
   providerForDouYin.id,
   providerForHuYa.id,
+  providerForKuaishou.id,
   providerForXHS.id,
   providerForTikTok.id,
 ];
 
 const providerIdsWithDanma = allProviderIds.filter(
-  (providerId) => providerId !== providerForXHS.id,
+  (providerId) =>
+    providerId !== providerForXHS.id && providerId !== providerForKuaishou.id,
 );
 
 const buildRecorders = (

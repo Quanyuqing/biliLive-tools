@@ -2,7 +2,7 @@
 
 ![Downloads](https://img.shields.io/github/downloads/renmu123/biliLive-tools/total)
 
-这是一个直播的一站式工具，支持弹幕转换与视频压制并上传至B站，支持斗鱼、虎牙、B站、抖音、小红书、TikTok直播录制，支持[B站录播姬](https://github.com/BililiveRecorder)、[blrec](https://github.com/acgnhiki/blrec)、[DDTV](https://github.com/CHKZL/DDTV)、[oneliverec](https://www.oneliverec.cc/zh-cn/)的webhook。
+这是一个直播的一站式工具，支持弹幕转换与视频压制并上传至B站，支持斗鱼、虎牙、B站、抖音、快手、小红书、TikTok直播录制，支持[B站录播姬](https://github.com/BililiveRecorder)、[blrec](https://github.com/acgnhiki/blrec)、[DDTV](https://github.com/CHKZL/DDTV)、[oneliverec](https://www.oneliverec.cc/zh-cn/)的webhook。
 如果你是录播man正在寻找xml弹幕转换、弹幕压制、webhook上传工具，如果你是切片man正在寻找下载录播视频工具，如果你厌倦了b站的多p上传，你可以来试试本软件。  
 做这款工具的初衷是为了解决录播工具的碎片化，往往想完整处理一场带有弹幕的录播要使用多个软件的配合，一些工具只有CLI，加大了使用难度。  
 软件的目标是开箱即用，体验优先，默认配置下满足大部分人使用需求，同时支持个性化需求来增加可用性。  
@@ -10,7 +10,7 @@
 
 # 功能介绍
 
-- 支持斗鱼、虎牙、B站、抖音、小红书、TikTok多平台直播录制，支持FFmpeg、mesio、录播姬多种录制引擎，支持弹幕录制及更多高级选项
+- 支持斗鱼、虎牙、B站、抖音、快手、小红书、TikTok多平台直播录制，支持FFmpeg、mesio、录播姬多种录制引擎，支持弹幕录制及更多高级选项
 - 支持录播姬、blrec、DDTV、onelivrec等多个平台的webhook自动化处理
 - 支持录制文件自动压制弹幕、B站上传、同步至网盘
 - 支持任意录制平台基于文件监听的自动化支持
@@ -35,6 +35,15 @@
 [更新历史](https://github.com/renmu123/biliLive-tools/blob/master/CHANGELOG.md)
 
 # DIY 更新日志
+
+## 4.5.0（2026-12-28）新增快手直播录制支持（WebUI 添加直播间与录制配置）
+
+- **新增录制器包**：新增 `packages/KuaishouRecorder`（provider id `Kuaishou`），参照 `wzgrx/pure_live` 的快手方案实现：解析 `live.kuaishou.com/u/{主播ID}` 页面 `window.__INITIAL_STATE__` 中的 `liveroom.playList`，支持 `live.kuaishou.com/u/...` 与 `v.kuaishou.com` 等分享链接提取主播 ID；标题缺失时使用分区名兜底。
+- **匿名会话与清晰度**：默认自动建立匿名会话（Cookie 缓存 30 分钟，处理 `did/clientid/client_key/kpn`），支持 H264/HEVC 播放地址；按页面返回的清晰度从高到低生成可用流，可选画质 `highest/high/medium/low/lowest`；识别风控/验证码、房间不存在、未开播等状态并给出明确错误，对限流做缓存与退避。
+- **录制请求头**：录制时自动向下载器附加快手所需的 `User-Agent / Origin / Referer / Cookie`，支持在配置中填写可选 Cookie 以应对验证码或风控。
+- **录制配置**：全局配置新增「快手」栏目（画质、可选 Cookie、检查间隔、最大并发线程、等待时间）；「录制设置 → 直播录制」新增快手标签页。
+- **添加直播间 WebUI**：平台下拉新增「快手」，支持标准链接 `https://live.kuaishou.com/u/主播ID` 解析；新增直播间表单支持画质与 Cookie 设置（可跟随全局）；批量添加中新增「快手专属」设置区；快手暂不支持弹幕录制。
+- **其它**：直播间卡片支持快手房间链接跳转，类型定义补充 `KuaishouRecorderConfig`，相关测试 mock 同步补齐。
 
 ## 4.4.1（2026-12-27）文件浏览器支持一键全选当前文件夹视频并显示已选数量
 

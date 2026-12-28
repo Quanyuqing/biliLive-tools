@@ -13,7 +13,7 @@
           <template #label>
             <Tip
               text="直播间链接"
-              tip="如果链接无法解析，请尝试使用标准直播间链接<br/>斗鱼：https://www.douyu.com/房间号<br/>虎牙：https://www.huya.com/房间号<br/>B站：https://live.bilibili.com/房间号<br/>抖音：https://live.douyin.com/房间号<br/>抖音：https://www.douyin.com/user/xxxxx<br/>小红书：http://xhslink.com/m/54KhCYhGUZA（手机端分享链接）<br/>TikTok：https://www.tiktok.com/@用户名/live"
+              tip="如果链接无法解析，请尝试使用标准直播间链接<br/>斗鱼：https://www.douyu.com/房间号<br/>虎牙：https://www.huya.com/房间号<br/>B站：https://live.bilibili.com/房间号<br/>抖音：https://live.douyin.com/房间号<br/>抖音：https://www.douyin.com/user/xxxxx<br/>快手：https://live.kuaishou.com/u/主播ID<br/>小红书：http://xhslink.com/m/54KhCYhGUZA（手机端分享链接）<br/>TikTok：https://www.tiktok.com/@用户名/live"
             ></Tip>
           </template>
           <n-input
@@ -173,6 +173,7 @@
               config.providerId !== 'DouYu' &&
               config.providerId !== 'HuYa' &&
               config.providerId !== 'DouYin' &&
+              config.providerId !== 'Kuaishou' &&
               config.providerId !== 'TikTok'
             "
           >
@@ -436,6 +437,53 @@
                 :disabled="globalFieldsObj.api"
               />
               <n-checkbox v-model:checked="globalFieldsObj.api" class="global-checkbox"
+                >全局</n-checkbox
+              >
+            </n-form-item>
+            <n-form-item>
+              <template #label>
+                <Tip
+                  :text="textInfo.common.titleKeywords.text"
+                  :tip="textInfo.common.titleKeywords.tip"
+                ></Tip>
+              </template>
+              <n-input
+                v-model:value="config.titleKeywords"
+                :placeholder="textInfo.common.titleKeywords.placeholder"
+                clearable
+              />
+            </n-form-item>
+          </template>
+          <template v-if="config.providerId === 'Kuaishou'">
+            <n-form-item>
+              <template #label>
+                <Tip
+                  text="画质"
+                  tip="按快手页面返回的清晰度从高到低选择，最高档为房间当前可用最高画质（如蓝光Plus、蓝光质臻或4K）"
+                ></Tip>
+              </template>
+              <n-select
+                v-model:value="config.quality"
+                :options="qualityOptions"
+                :disabled="globalFieldsObj.quality"
+              />
+              <n-checkbox v-model:checked="globalFieldsObj.quality" class="global-checkbox"
+                >全局</n-checkbox
+              >
+            </n-form-item>
+            <n-form-item>
+              <template #label>
+                <Tip
+                  text="Cookie"
+                  tip="可选。遇到验证码或风控时可填写 live.kuaishou.com 登录后的 Cookie；留空会自动建立匿名会话"
+                ></Tip>
+              </template>
+              <n-input
+                v-model:value="config.cookie"
+                type="password"
+                :disabled="globalFieldsObj.cookie"
+              />
+              <n-checkbox v-model:checked="globalFieldsObj.cookie" class="global-checkbox"
                 >全局</n-checkbox
               >
             </n-form-item>
@@ -795,7 +843,7 @@
             </n-form-item>
           </template>
 
-          <template v-if="config.providerId !== 'XHS'">
+          <template v-if="!['XHS', 'Kuaishou'].includes(config.providerId)">
             <h2>弹幕</h2>
             <n-form-item>
               <template #label>
@@ -1041,6 +1089,7 @@ const getRecordSetting = async () => {
   if (!props.id) return;
   config.value = await recoderApi.get(props.id);
   config.value.cookieMode ??= "all";
+  config.value.cookie ??= "";
   config.value.proxy ??= "";
   if (!config.value.handleTime) {
     config.value.handleTime = [null, null];
@@ -1143,6 +1192,8 @@ watch(
         config.value.quality = appConfig.value.recorder.huya.quality;
       } else if (config.value.providerId === "DouYin") {
         config.value.quality = appConfig.value.recorder.douyin.quality;
+      } else if (config.value.providerId === "Kuaishou") {
+        config.value.quality = appConfig.value.recorder.kuaishou.quality;
       } else if (config.value.providerId === "TikTok") {
         config.value.quality = appConfig.value.recorder.tiktok.quality;
       } else {
@@ -1223,6 +1274,8 @@ watch(
     if (val.cookie) {
       if (config.value.providerId === "DouYin") {
         config.value.cookie = appConfig.value.recorder.douyin.cookie;
+      } else if (config.value.providerId === "Kuaishou") {
+        config.value.cookie = appConfig.value.recorder.kuaishou.cookie;
       } else if (config.value.providerId === "XHS") {
         config.value.cookie = appConfig.value.recorder.xhs.cookie;
       } else if (config.value.providerId === "TikTok") {

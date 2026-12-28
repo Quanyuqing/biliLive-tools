@@ -41,6 +41,7 @@ vi.mock("@bililive-tools/douyu-recorder", () => ({ provider: { id: "douyu" } }))
 vi.mock("@bililive-tools/huya-recorder", () => ({ provider: { id: "huya" } }));
 vi.mock("@bililive-tools/bilibili-recorder", () => ({ provider: { id: "bilibili" } }));
 vi.mock("@bililive-tools/douyin-recorder", () => ({ provider: { id: "douyin" } }));
+vi.mock("@bililive-tools/kuaishou-recorder", () => ({ provider: { id: "kuaishou" } }));
 vi.mock("@bililive-tools/xhs-recorder", () => ({ provider: { id: "xhs" } }));
 vi.mock("@bililive-tools/manager", () => ({
   createRecorderManager: vi.fn(() => fakeManager),
@@ -148,6 +149,7 @@ describe("shared recorder videoFileCompleted", () => {
             douyu: {},
             huya: {},
             douyin: {},
+            kuaishou: {},
             xhs: {},
           },
           notification: {

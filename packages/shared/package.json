@@ -1,6 +1,6 @@
 {
   "name": "@biliLive-tools/shared",
-  "version": "4.4.1",
+  "version": "4.5.0",
   "type": "module",
   "description": "",
   "main": "./lib/index.js",
@@ -38,6 +38,7 @@
     "@bililive-tools/douyin-recorder": "workspace:*",
     "@bililive-tools/douyu-recorder": "workspace:*",
     "@bililive-tools/huya-recorder": "workspace:*",
+    "@bililive-tools/kuaishou-recorder": "workspace:*",
     "@bililive-tools/manager": "workspace:*",
     "@bililive-tools/tiktok-recorder": "workspace:*",
     "@bililive-tools/xhs-recorder": "workspace:*",

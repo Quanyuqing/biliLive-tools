@@ -219,6 +219,7 @@ export function buildRoomLink(platform: string, roomId: string): string | null {
     huya: (id: string) => `https://www.huya.com/${id}`,
     douyu: (id: string) => `https://www.douyu.com/${id}`,
     douyin: (id: string) => `https://live.douyin.com/${id}`,
+    kuaishou: (id: string) => `https://live.kuaishou.com/u/${id}`,
     xhs: (id: string) => `https://www.xiaohongshu.com/user/profile/${id}`,
   };
   const link = platformRoomLinkMap[platformLower]?.(roomId);

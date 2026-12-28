@@ -243,6 +243,22 @@
           </div>
         </template>
 
+        <template v-else-if="providerId === 'Kuaishou'">
+          <div class="section-title">快手专属</div>
+          <div class="field-grid">
+            <div class="field">
+              <span class="field-label">Cookie（可选）</span>
+              <n-input
+                size="small"
+                type="password"
+                :value="row.data.cookie"
+                placeholder="留空使用匿名会话"
+                @update:value="(val: string) => setFollow('cookie', val)"
+              />
+            </div>
+          </div>
+        </template>
+
         <template v-else-if="providerId === 'XHS'">
           <div class="section-title">小红书专属</div>
           <div class="field-grid">
@@ -405,7 +421,7 @@
           </div>
         </div>
 
-        <template v-if="providerId !== 'XHS'">
+        <template v-if="!['XHS', 'Kuaishou'].includes(providerId)">
           <div class="section-title">弹幕</div>
           <div class="field-grid">
             <div class="field">

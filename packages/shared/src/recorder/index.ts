@@ -7,6 +7,7 @@ import { provider as providerForDouYu } from "@bililive-tools/douyu-recorder";
 import { provider as providerForHuYa } from "@bililive-tools/huya-recorder";
 import { provider as providerForBiliBili } from "@bililive-tools/bilibili-recorder";
 import { provider as providerForDouYin } from "@bililive-tools/douyin-recorder";
+import { provider as providerForKuaishou } from "@bililive-tools/kuaishou-recorder";
 import { provider as providerForXHS } from "@bililive-tools/xhs-recorder";
 import { provider as providerForTikTok } from "@bililive-tools/tiktok-recorder";
 
@@ -337,6 +338,11 @@ export async function createRecorderManager(appConfig: AppConfig) {
         maxThreadCount: config?.recorder?.douyin.maxThreadCount ?? maxThreadCount,
         waitTime: config?.recorder?.douyin.waitTime ?? waitTime,
       },
+      [providerForKuaishou.id]: {
+        autoCheckInterval: (config?.recorder?.kuaishou?.checkInterval ?? autoCheckInterval) * 1000,
+        maxThreadCount: config?.recorder?.kuaishou?.maxThreadCount ?? maxThreadCount,
+        waitTime: config?.recorder?.kuaishou?.waitTime ?? waitTime,
+      },
       [providerForXHS.id]: {
         autoCheckInterval: (config?.recorder?.xhs.checkInterval ?? autoCheckInterval) * 1000,
         maxThreadCount: config?.recorder?.xhs.maxThreadCount ?? maxThreadCount,
@@ -355,6 +361,7 @@ export async function createRecorderManager(appConfig: AppConfig) {
         providerForHuYa,
         providerForBiliBili,
         providerForDouYin,
+        providerForKuaishou,
         providerForXHS,
         providerForTikTok,
       ],

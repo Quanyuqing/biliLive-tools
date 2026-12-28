@@ -170,6 +170,8 @@ const applyGlobalDefaults = (data: Record<string, any>) => {
     setIfDefined("cookieMode", g.douyin?.cookieMode ?? "all");
     setIfDefined("proxy", g.douyin?.proxy);
     setIfDefined("doubleScreen", g.douyin?.doubleScreen);
+  } else if (provider === "Kuaishou") {
+    setIfDefined("quality", g.kuaishou?.quality ?? "highest");
   } else if (provider === "XHS") {
     setIfDefined("quality", g.quality);
   } else if (provider === "TikTok") {

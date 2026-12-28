@@ -275,6 +275,21 @@ importers:
         specifier: 'catalog:'
         version: 3.0.1
 
+  packages/KuaishouRecorder:
+    dependencies:
+      '@bililive-tools/manager':
+        specifier: workspace:^
+        version: link:../liveManager
+      axios:
+        specifier: 'catalog:'
+        version: 1.15.0
+      lodash-es:
+        specifier: 'catalog:'
+        version: 4.17.21
+      mitt:
+        specifier: 'catalog:'
+        version: 3.0.1
+
   packages/StreamGet:
     dependencies:
       cookie:
@@ -689,6 +704,9 @@ importers:
       '@bililive-tools/huya-recorder':
         specifier: workspace:*
         version: link:../HuYaRecorder
+      '@bililive-tools/kuaishou-recorder':
+        specifier: workspace:*
+        version: link:../KuaishouRecorder
       '@bililive-tools/manager':
         specifier: workspace:*
         version: link:../liveManager

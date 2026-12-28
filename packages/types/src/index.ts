@@ -449,6 +449,13 @@ interface XhsRecorderConfig extends RecorderCheckConfig {
   cookie: string;
 }
 
+interface KuaishouRecorderConfig extends RecorderCheckConfig {
+  /** 画质：按房间可用清晰度从高到低选择 */
+  quality: "highest" | "high" | "medium" | "low" | "lowest";
+  /** 可选 Cookie：遇到验证码/风控时使用，留空走匿名会话 */
+  cookie: string;
+}
+
 interface TikTokRecorderConfig extends RecorderCheckConfig {
   quality: "origin" | "uhd" | "hd" | "sd" | "ld" | "ao" | "real_origin";
   cookie: string;
@@ -530,12 +537,14 @@ export interface GlobalRecorder {
   douyin: DouyinRecorderConfig;
   /** 小红书特有的配置 */
   xhs: XhsRecorderConfig;
+  /** 快手特有的配置 */
+  kuaishou: KuaishouRecorderConfig;
   /** TikTok 特有的配置 */
   tiktok: TikTokRecorderConfig;
 }
 
 export interface Recorder {
-  providerId: "DouYu" | "HuYa" | "Bilibili" | "DouYin" | "XHS" | "TikTok";
+  providerId: "DouYu" | "HuYa" | "Bilibili" | "DouYin" | "Kuaishou" | "XHS" | "TikTok";
   id: string;
   channelId: string;
   remarks?: string;
@@ -562,7 +571,8 @@ export interface Recorder {
     | BilibiliRecorderConfig["quality"]
     | DouyuRecorderConfig["quality"]
     | HuyaRecorderConfig["quality"]
-    | DouyinRecorderConfig["quality"];
+    | DouyinRecorderConfig["quality"]
+    | KuaishouRecorderConfig["quality"];
   /** 线路，尚未使用 */
   line?: string;
   /** 录制弹幕 */

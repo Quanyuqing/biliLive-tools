@@ -440,6 +440,13 @@ export const APP_DEFAULT_CONFIG: AppConfig = {
       maxThreadCount: undefined,
       waitTime: undefined,
     },
+    kuaishou: {
+      quality: "highest",
+      cookie: "",
+      checkInterval: undefined,
+      maxThreadCount: undefined,
+      waitTime: undefined,
+    },
     tiktok: {
       quality: "origin",
       formatName: "auto",
