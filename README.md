@@ -36,6 +36,10 @@
 
 # DIY 更新日志
 
+## 4.5.0-fix2（2026-12-28）修复应用类型检查未使用变量告警
+
+- 修复 `packages/KuaishouRecorder/src/stream.ts` 中 `parsedUrl` 变量只赋值未读取导致的 `TS6133` 编译错误（改为仅校验 URL 合法性）。
+
 ## 4.5.0-fix1（2026-12-28）修复快手录制器编译类型错误
 
 - 修复 `packages/KuaishouRecorder/src/stream.ts` 匿名会话引导中 `task` 变量在自身初始化闭包内被引用导致的 `TS2454: Variable 'task' is used before being assigned` 编译错误，改为先创建任务对象再赋值 `promise`。

@@ -464,9 +464,8 @@ function addTiers(
     if (!item) continue;
     const url = asString(item.url).trim();
     if (!/^https?:\/\//i.test(url)) continue;
-    let parsedUrl: URL;
     try {
-      parsedUrl = new URL(url);
+      new URL(url);
     } catch {
       continue;
     }
