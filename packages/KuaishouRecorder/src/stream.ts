@@ -297,21 +297,22 @@ async function ensureSession(url: string): Promise<AxiosResponse | null> {
   if (!bootstrapTask) {
     const task = {
       url,
-      promise: (async () => {
-        try {
-          const response = await httpGet(url, pageRequestHeaders());
-          const cookies = parseSetCookieHeaders((response.headers as any)?.["set-cookie"]);
-          if (Object.keys(cookies).length > 0) {
-            session = { cookies, since: Date.now() };
-            const did = cookies["did"];
-            if (did) reportTask = reportDevice(did).catch(() => undefined);
-          }
-          return response;
-        } finally {
-          if (bootstrapTask === task) bootstrapTask = null;
-        }
-      })(),
+      promise: null as unknown as Promise<AxiosResponse>,
     };
+    task.promise = (async () => {
+      try {
+        const response = await httpGet(url, pageRequestHeaders());
+        const cookies = parseSetCookieHeaders((response.headers as any)?.["set-cookie"]);
+        if (Object.keys(cookies).length > 0) {
+          session = { cookies, since: Date.now() };
+          const did = cookies["did"];
+          if (did) reportTask = reportDevice(did).catch(() => undefined);
+        }
+        return response;
+      } finally {
+        if (bootstrapTask === task) bootstrapTask = null;
+      }
+    })();
     bootstrapTask = task;
   }
   const task = bootstrapTask;

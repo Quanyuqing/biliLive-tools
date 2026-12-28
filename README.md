@@ -36,6 +36,10 @@
 
 # DIY 更新日志
 
+## 4.5.0-fix1（2026-12-28）修复快手录制器编译类型错误
+
+- 修复 `packages/KuaishouRecorder/src/stream.ts` 匿名会话引导中 `task` 变量在自身初始化闭包内被引用导致的 `TS2454: Variable 'task' is used before being assigned` 编译错误，改为先创建任务对象再赋值 `promise`。
+
 ## 4.5.0（2026-12-28）新增快手直播录制支持（WebUI 添加直播间与录制配置）
 
 - **新增录制器包**：新增 `packages/KuaishouRecorder`（provider id `Kuaishou`），参照 `wzgrx/pure_live` 的快手方案实现：解析 `live.kuaishou.com/u/{主播ID}` 页面 `window.__INITIAL_STATE__` 中的 `liveroom.playList`，支持 `live.kuaishou.com/u/...` 与 `v.kuaishou.com` 等分享链接提取主播 ID；标题缺失时使用分区名兜底。
