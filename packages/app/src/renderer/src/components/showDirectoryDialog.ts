@@ -1,4 +1,5 @@
 import { App, createApp } from "vue";
+import { createPinia } from "pinia";
 import FileBrowserDialog from "./FileBrowserDialog.vue";
 
 export default async function showDirectoryDialog(
@@ -31,6 +32,7 @@ export default async function showDirectoryDialog(
       },
     });
     document.body.appendChild(mountNode);
+    dialogApp.use(createPinia());
     dialogApp.mount(mountNode);
   });
 }

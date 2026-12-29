@@ -32,6 +32,7 @@ export const showDirectoryDialog = async (options: {
     const filePath = (
       await showDialog({
         type: "directory",
+        defaultPath: options.defaultPath,
       })
     )?.[0];
     return filePath;

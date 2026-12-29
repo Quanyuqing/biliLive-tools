@@ -91,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import { NButton, NTag } from "naive-ui";
+import { NButton, NTag, useDialog } from "naive-ui";
 import hotkeys from "hotkeys-js";
 import { useRouter } from "vue-router";
 
@@ -107,6 +107,7 @@ defineOptions({
 
 const notice = useNotice();
 const confirm = useConfirm();
+const dialog = useDialog();
 const router = useRouter();
 
 const inputDir = ref("");
@@ -290,7 +291,7 @@ const handleTableAction = (key?: string | number) => {
 
 const viewGroupFiles = (row: VideoGroup) => {
   const list = row.files.map((f) => `${f.name}\t${new Date(f.timestamp).toLocaleString()}`).join("\n");
-  useDialog().info({
+  dialog.info({
     title: `分组：${row.name}（${row.count} 个文件，按录制时间升序）`,
     content: () => h("pre", { style: "white-space:pre-wrap;max-height:50vh;overflow:auto" }, list),
   });

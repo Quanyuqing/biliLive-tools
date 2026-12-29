@@ -249,7 +249,8 @@ const goUpDirectory = () => {
 
 // 选择文件
 const selectFile = (file: BrowserFileItem) => {
-  if (props.type === "file" && file.type === "directory") {
+  // 文件/目录/保存模式下，点击文件夹都进入该目录（目录选择通过底部「选择文件夹」确认当前目录）
+  if (file.type === "directory") {
     openDirectory(file);
     return;
   }
@@ -301,12 +302,18 @@ const confirm = async () => {
 onMounted(() => {
   // 默认路径可能是文件名，也有可能是绝对路径文件名
   if (props.defaultPath) {
-    if (window.path.isAbsolute(props.defaultPath)) {
+    if (props.type === "directory") {
+      // 目录模式：默认路径本身就是需要打开的目录
+      currentPath.value = props.defaultPath;
+      fetchFiles();
+      return;
+    }
+    if (window.path?.isAbsolute(props.defaultPath)) {
       currentPath.value = window.path.dirname(props.defaultPath);
     }
 
     // 文件名
-    filename.value = window.path.basename(
+    filename.value = window.path?.basename(
       props.defaultPath,
       window.path.extname(props.defaultPath),
     );

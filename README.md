@@ -36,6 +36,11 @@
 
 # DIY 更新日志
 
+## 4.5.1-fix2（2026-12-29）修复视频合并目录选择与查看分组无反应
+
+- **Docker/Web 目录选择**：文件浏览器在文件、目录、保存模式下点击文件夹统一进入目录，进入目标文件夹后点「选择文件夹」确认当前目录；目录弹窗支持 `defaultPath` 初始定位；独立弹窗挂载补充 Pinia，避免 Web 模式下主题 Store 缺少实例导致异常。
+- **查看分组文件**：`VideoMerge.vue` 的「查看」按钮改为在 setup 顶层获取 `useDialog()` 后调用 `dialog.info(...)`，修复点击无反应；弹窗正常显示分组内文件名与录制时间。
+
 ## 4.5.1-fix1（2026-12-28）修复 B 站接口 412（request was banned）
 
 - **原因**：B 站接口开始拦截过旧的浏览器 UA，`BilibiliRecorder` 原先使用 `Chrome/119.0.0.0`，导致 `room_init`、`getRoomBaseInfo` 等接口持续返回 HTTP 412（`code -412, request was banned`）。
